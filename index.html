@@ -1,0 +1,360 @@
+<html>
+<head>
+    <link rel="icon" href="foto twitter.jpg">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <style>
+        /* Regras do Canvas - Jogo */
+        canvas {
+            position: absolute;
+            top: 30%;
+            left: 27%;
+            width: 480px;
+            height: 270px;
+            border-radius: 15px;
+            background-image: linear-gradient(43deg, cyan, red);
+            cursor: crosshair; 
+        }
+        
+        body{
+            background-image: url('flash.jpg');
+            background-size: cover; 
+            background-attachment: fixed;
+        }
+
+        /* Container dos Controles (Botões de Movimento) - Fixo e Centralizado */
+        #controls-container {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%); 
+            border: 2px solid greenyellow; 
+            padding: 15px;
+            border-radius: 10px;
+            background-color: rgba(0, 0, 0, 0.7); 
+            z-index: 1000; 
+        }
+
+       
+
+        /* Botão de Recomeçar - Estilo RGB Fixo e Centralizado */
+        #restartButton {
+            position: fixed;
+            bottom: 250px; 
+            left: 50%;
+            transform: translateX(-50%); 
+            
+            /* Estilo Base */
+            padding: 20px;
+            font-size: 1.5em;
+            width: 250px; /* Largura definida */
+            display: none; 
+            cursor: pointer;
+            z-index: 1001; 
+            
+            /* Efeito RGB */
+            color: #fff;
+            background-color: #202020; /* Fundo interno sólido */
+            border: 3px solid transparent; /* Cria espaço para a borda */
+            border-radius: 10px;
+            
+            /* Adiciona o efeito de borda colorida animada */
+            background-clip: padding-box;
+            background-origin: padding-box;
+            animation: pulse-rgb 4s infinite linear;
+        }
+
+        /* Define a animação para a borda */
+        @keyframes pulse-rgb {
+            0% { border-color: #ff0000; box-shadow: 0 0 15px #ff0000; }
+            25% { border-color: #ffff00; box-shadow: 0 0 15px #ffff00; }
+            50% { border-color: #00ff00; box-shadow: 0 0 15px #00ff00; }
+            75% { border-color: #0000ff; box-shadow: 0 0 15px #0000ff; }
+            100% { border-color: #ff0000; box-shadow: 0 0 15px #ff0000; }
+        }
+        
+        /* Estilos de Texto */
+        h1{
+            font-family:'Times New Roman', Times, serif;
+            position: absolute;
+            top: 73%;
+            left: 45%;
+        }
+
+        p{
+            font-style: italic;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: large;
+            position: absolute;
+            top: 80%;
+            left: 30%;
+        }
+    </style>
+</head>
+<body onload="startGame()">
+    <script>
+        var myGamePiece;
+        var myObstacles = [];
+        var myScore; 
+        var mySound;
+        var speedMultiplier = 1;
+        var mouseTargetY = 120; 
+
+        function startGame() {
+            myObstacles = []; 
+            speedMultiplier = 1;
+            
+            myGamePiece = new component(30, 35, "green", 10, 120, "player"); 
+            myScore = new component("30px", "Consolas", "white", 300, 40, "text"); 
+            
+            mySound = new sound("mario-game-over.mp3");
+            myGameArea.start();
+
+            // Garante que o botão esteja escondido ao iniciar
+            document.getElementById("restartButton").style.display = 'none';
+        }
+
+        var myGameArea = {
+            canvas: document.createElement("canvas"),
+            start: function() {
+                this.canvas.width = 480;
+                this.canvas.height = 270;
+                this.context = this.canvas.getContext("2d");
+                document.body.insertBefore(this.canvas, document.body.childNodes[0]);
+                this.frameNo = 0;
+                this.interval = setInterval(updateGameArea, 20);
+                
+                window.addEventListener('keydown', handleKeydown);
+                window.addEventListener('keyup', handleKeyup);
+                
+                this.canvas.addEventListener('mousemove', handleMouseMovement);
+                this.canvas.addEventListener('mousedown', handleMouseDown);
+                
+                this.canvas.oncontextmenu = function(e) { 
+                    e.preventDefault(); 
+                    return false; 
+                }; 
+                window.addEventListener('mouseup', handleMouseUp);
+            },
+            stop : function() {
+                clearInterval(this.interval);
+                // Garante que o botão apareça ao parar o jogo
+                document.getElementById("restartButton").style.display = 'block';
+                
+                window.removeEventListener('keydown', handleKeydown);
+                window.removeEventListener('keyup', handleKeyup);
+                
+                this.canvas.removeEventListener('mousemove', handleMouseMovement);
+                this.canvas.removeEventListener('mousedown', handleMouseDown);
+                window.removeEventListener('mouseup', handleMouseUp);
+            },
+            clear : function() {
+                this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+            }
+        }
+
+        function component(width, height, color, x, y, type) { 
+            this.type = type; 
+            if (this.type == "text") { 
+                this.text = color; 
+            }
+            this.width = width;
+            this.height = height;
+            this.speedX = 0;
+            this.speedY = 0;
+            this.x = x;
+            this.y = y;
+            this.update = function() {
+                ctx = myGameArea.context;
+                if (this.type == "text") { 
+                    ctx.font = this.width + " " + this.height;
+                    ctx.fillStyle = color;
+                    ctx.fillText(this.text, this.x, this.y);
+                } else {
+                    ctx.fillStyle = color;
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                }
+            }
+            this.newPos = function() {
+                // MOUSE CONTROL VERTICAL
+                if (this.speedY === 0) {
+                    var diffY = mouseTargetY - this.y;
+                    
+                    if (Math.abs(diffY) > 0.5) {
+                        this.y += diffY * 0.05; 
+                    } else {
+                        this.y = mouseTargetY;
+                    }
+                }
+                
+                this.x += this.speedX;
+                this.y += this.speedY;
+                
+                // Limite de tela
+                if (this.x < 0) { this.x = 0; }
+                if (this.x > myGameArea.canvas.width - this.width) { this.x = myGameArea.canvas.width - this.width; }
+                if (this.y < 0) { this.y = 0; }
+                if (this.y > myGameArea.canvas.height - this.height) { this.y = myGameArea.canvas.height - this.height; }
+            }
+            this.crashWith = function(otherobj) {
+                var myleft = this.x;
+                var myright = this.x + (this.width);
+                var mytop = this.y;
+                var mybottom = this.y + (this.height);
+                var otherleft = otherobj.x;
+                var otherright = otherobj.x + (otherobj.width);
+                var othertop = otherobj.y;
+                var otherbottom = otherobj.y + (otherobj.height);
+                var crash = true;
+                if ((mybottom < othertop) || (mytop > otherbottom) || (myright < otherleft) || (myleft > otherright)) {
+                    crash = false;
+                }
+                return crash;
+            }
+        }
+
+        function updateGameArea(){
+            var x, height, gap, minHeight, maxHeight, minGap, maxGap;
+            
+            for (i = 0; i < myObstacles.length; i += 1) {
+                if (myGamePiece.crashWith(myObstacles[i])) {
+                    mySound.play();
+                    myGameArea.stop();
+                    return;
+                }
+            }
+            
+            myGameArea.clear();
+            myGameArea.frameNo += 1;
+            
+            if (myGameArea.frameNo % 1500 == 0) { 
+                speedMultiplier += 0.2;
+            }
+            
+            if (myGameArea.frameNo == 1 || everyinterval(150)) {
+                x = myGameArea.canvas.width;
+                minHeight = 20;
+                maxHeight = 200;
+                height = Math.floor(Math.random()*(maxHeight-minHeight+1)+minHeight);
+                minGap = 60;
+                maxGap = 200;
+                gap = Math.floor(Math.random()*(maxGap-minGap+1)+minGap);
+                
+                myObstacles.push(new component(10, height, "green", x, 0, "obstacle")); 
+                myObstacles.push(new component(10, myGameArea.canvas.height - height - gap, "blue", x, height + gap, "obstacle"));
+            }
+            
+            for (i = 0; i < myObstacles.length; i += 1) {
+                myObstacles[i].x -= 1 * speedMultiplier; 
+                myObstacles[i].update();
+            }
+            
+            myGamePiece.newPos();
+            myGamePiece.update();
+            
+            myScore.text="SCORE: " + myGameArea.frameNo + " | Vel: x" + speedMultiplier.toFixed(1);
+            myScore.update();
+        }
+        
+        function sound(src) {
+            this.sound = document.createElement("audio");
+            this.sound.src = src;
+            this.sound.setAttribute("preload", "auto");
+            this.sound.setAttribute("controls", "none");
+            this.sound.style.display = "none";
+            document.body.appendChild(this.sound);
+            this.play = function(){
+                var playPromise = this.sound.play();
+                if (playPromise !== undefined) {
+                    playPromise.then(_ => {}).catch(error => {
+                        console.log("Autoplay bloqueado. O som tocará após a primeira interação do usuário.");
+                    });
+                }
+            }
+            this.stop = function(){
+                this.sound.pause();
+            }
+        }
+
+        function everyinterval(n) {
+            if ((myGameArea.frameNo / n) % 1 == 0) {return true};
+            return false;
+        }
+
+        // --- Funções de Controle de Mouse ---
+
+        function handleMouseMovement(e) {
+            var rect = myGameArea.canvas.getBoundingClientRect();
+            var mouseY = e.clientY - rect.top; 
+            mouseTargetY = mouseY - myGamePiece.height / 2;
+        }
+
+        function handleMouseDown(e) {
+            if (e.button === 0) { // Botão Esquerdo (Frente)
+                myGamePiece.speedX = 1; 
+                myGamePiece.speedY = 0;
+            } else if (e.button === 2) { // Botão Direito (Trás)
+                myGamePiece.speedX = -1; 
+                myGamePiece.speedY = 0;
+            }
+        }
+        
+        function handleMouseUp(e) {
+            if (e.button === 0 || e.button === 2) {
+                myGamePiece.speedX = 0;
+            }
+        }
+        
+        // --- Funções de Controle de Teclado (Prioridade) ---
+        var keysPressed = {}; 
+
+        function handleKeydown(e) {
+            e.preventDefault(); 
+            keysPressed[e.keyCode] = true;
+            updateMovement();
+        }
+
+        function handleKeyup(e) {
+            keysPressed[e.keyCode] = false;
+            updateMovement();
+        }
+
+        function updateMovement() {
+            if (keysPressed[37] || keysPressed[39] || keysPressed[38] || keysPressed[40]) {
+                // Teclado assume o controle
+                myGamePiece.speedX = 0;
+                myGamePiece.speedY = 0;
+
+                if (keysPressed[37]) { myGamePiece.speedX = -1; }
+                if (keysPressed[39]) { myGamePiece.speedX = 1; }
+                if (keysPressed[38]) { myGamePiece.speedY = -1; }
+                if (keysPressed[40]) { myGamePiece.speedY = 1; }
+            } else {
+                // Teclado não está sendo usado, permite o mouse Y e limpa o speedX/Y
+                myGamePiece.speedX = 0;
+                myGamePiece.speedY = 0;
+            }
+        }
+
+    </script>
+    
+    <button id="restartButton" onclick="startGame()">Recomeçar</button>
+
+    <div id="controls-container">
+        <div style="text-align:center;">
+            <button onmousedown="moveup()" onmouseup="clearmove()" ontouchstart="moveup()" ontouchend="clearmove()">UP</button>
+        </div>
+        
+        <div style="text-align:center;">
+            <button onmousedown="moveleft()" onmouseup="clearmove()" ontouchstart="moveleft()" ontouchend="clearmove()">LEFT</button>
+            <button onmousedown="moveright()" onmouseup="clearmove()" ontouchstart="moveright()" ontouchend="clearmove()">RIGHT</button>
+        </div>
+        
+        <div style="text-align:center;">
+            <button onmousedown="movedown()" onmouseup="clearmove()" ontouchstart="movedown()" ontouchend="clearmove()">DOWN</button>
+        </div>
+    </div>
+    
+    <strong><h1>Juan Dantas</h1></strong>
+    <p>O jogo consiste em passar entre os objetos sem ser atingido.</p>
+</body>
+</html>
